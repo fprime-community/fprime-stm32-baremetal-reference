@@ -18,8 +18,8 @@ module Deployments {
   # ----------------------------------------------------------------------
 
   module Default {
-    constant QUEUE_SIZE = 10
-    constant STACK_SIZE = 64 * 1024
+    constant QUEUE_SIZE = 4
+    constant STACK_SIZE = 8 * 1024
   }
 
   # ----------------------------------------------------------------------
@@ -44,6 +44,13 @@ module Deployments {
     stack size Default.STACK_SIZE \
     priority 41
 
+  # 100Hz rate group (divisor 1 of the 100Hz/10ms base clock): drives radio
+  # polling-rate components.
+  instance rateGroup_100Hz: Svc.ActiveRateGroup base id 0x10006000 \
+    queue size Default.QUEUE_SIZE \
+    stack size Default.STACK_SIZE \
+    priority 44
+
   instance cmdSeq: Svc.CmdSequencer base id 0x10004000 \
     queue size Default.QUEUE_SIZE \
     stack size Default.STACK_SIZE \
@@ -58,14 +65,14 @@ module Deployments {
   # Passive component instances
   # ----------------------------------------------------------------------
 
-  instance chronoTime: Svc.ChronoTime base id 0x10010000
+  instance osTime: Svc.OsTime base id 0x10010000
 
   instance rateGroupDriver: Svc.RateGroupDriver base id 0x10011000
 
   instance systemResources: Svc.SystemResources base id 0x10012000
 
-  instance timer: Svc.LinuxTimer base id 0x10013000
+  instance timer: Stm32.STM32Timer base id 0x10013000
 
-  instance comDriver: Drv.LinuxUartDriver base id 0x10014000
+  instance gpioDriver: Stm32.Stm32GpioDriver base id 0x10015000
 
 }
