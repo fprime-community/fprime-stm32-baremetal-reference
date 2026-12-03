@@ -19,4 +19,6 @@ register_fprime_module(
         "${CMAKE_CURRENT_LIST_DIR}/RadioReferenceTopology.cpp"
     DEPENDS
         Fw_Logger
+        FprimeStm32Allocator
+        fprime-baremetal-config
 )

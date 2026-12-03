@@ -8,6 +8,7 @@ module Deployments {
     rateGroup_1Hz
     rateGroup_0_5Hz
     rateGroup_0_25Hz
+    rateGroup_100Hz
   }
 
   deployment topology RadioReference {
@@ -16,21 +17,23 @@ module Deployments {
   # Subtopology imports
   # ----------------------------------------------------------------------
     import CdhCore.Subtopology
-    import ComCcsds.Subtopology
+    import ComCcsds.FramingSubtopology
     import DataProducts.Subtopology
     import FileHandling.Subtopology
-    
+    import Rfm9X.Subtopology
+
   # ----------------------------------------------------------------------
   # Instances used in the topology
   # ----------------------------------------------------------------------
-    instance chronoTime
+    instance osTime
     instance rateGroup_1Hz
     instance rateGroup_0_5Hz
     instance rateGroup_0_25Hz
+    instance rateGroup_100Hz
     instance rateGroupDriver
     instance systemResources
     instance timer
-    instance comDriver
+    instance gpioDriver
     instance cmdSeq
 
   # ----------------------------------------------------------------------
@@ -43,7 +46,7 @@ module Deployments {
     text event connections instance CdhCore.textLogger
     health connections instance CdhCore.$health
     param connections instance FileHandling.prmDb
-    time connections instance chronoTime
+    time connections instance osTime
 
   # ----------------------------------------------------------------------
   # Telemetry packets (only used when TlmPacketizer is used)
@@ -76,18 +79,19 @@ module Deployments {
       FileHandling.fileUplink.bufferSendOut -> ComCcsds.fprimeRouter.fileBufferReturnIn
     }
 
-    connections Communications {
-      # ComDriver buffer allocations
-      comDriver.allocate      -> ComCcsds.commsBufferManager.bufferGetCallee
-      comDriver.deallocate    -> ComCcsds.commsBufferManager.bufferSendIn
-      
-      # ComDriver <-> ComStub (Uplink)
-      comDriver.$recv                     -> ComCcsds.comStub.drvReceiveIn
-      ComCcsds.comStub.drvReceiveReturnOut -> comDriver.recvReturnIn
-      
-      # ComStub <-> ComDriver (Downlink)
-      ComCcsds.comStub.drvSendOut      -> comDriver.$send
-      comDriver.ready         -> ComCcsds.comStub.drvConnected
+    connections Rfm9XCom {
+      # Rfm9XManager is the Svc.Com adapter for the CCSDS framing stack: RF
+      # replaces UART as the live command/telemetry link (see
+      # ComCcsds.FramingSubtopology's usage note for its Svc.Com boundary).
+      ComCcsds.FramingSubtopology.dataOut -> Rfm9X.rfm9XManager.dataIn
+      Rfm9X.rfm9XManager.dataReturnOut -> ComCcsds.FramingSubtopology.dataReturnIn
+      Rfm9X.rfm9XManager.comStatusOut -> ComCcsds.FramingSubtopology.comStatusIn
+
+      Rfm9X.rfm9XManager.dataOut -> ComCcsds.FramingSubtopology.dataIn
+      ComCcsds.FramingSubtopology.dataReturnOut -> Rfm9X.rfm9XManager.dataReturnIn
+
+      Rfm9X.rfm9XManager.allocate -> ComCcsds.commsBufferManager.bufferGetCallee
+      Rfm9X.rfm9XManager.deallocate -> ComCcsds.commsBufferManager.bufferSendIn
     }
 
     connections FileHandling_DataProducts {
@@ -120,6 +124,10 @@ module Deployments {
       rateGroup_0_25Hz.RateGroupMemberOut[2] -> DataProducts.dpBufferManager.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[3] -> DataProducts.dpWriter.schedIn
       rateGroup_0_25Hz.RateGroupMemberOut[4] -> DataProducts.dpMgr.schedIn
+
+      # 100Hz rate group (radio polling)
+      rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_100Hz] -> rateGroup_100Hz.CycleIn
+      rateGroup_100Hz.RateGroupMemberOut[0] -> Rfm9X.rfm9XManager.run
     }
 
     connections CdhCore_cmdSeq {
