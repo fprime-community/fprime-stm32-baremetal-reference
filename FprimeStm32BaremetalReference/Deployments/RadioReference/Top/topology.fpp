@@ -33,7 +33,9 @@ module Deployments {
     instance rateGroupDriver
     instance systemResources
     instance timer
+    instance comDriver
     instance gpioDriver
+    instance comDriverDiscard
     instance cmdSeq
 
   # ----------------------------------------------------------------------
@@ -94,6 +96,14 @@ module Deployments {
       Rfm9X.rfm9XManager.deallocate -> ComCcsds.commsBufferManager.bufferSendIn
     }
 
+    connections ComDriverDebugConsole {
+      comDriver.allocate -> ComCcsds.commsBufferManager.bufferGetCallee
+      comDriver.deallocate -> ComCcsds.commsBufferManager.bufferSendIn
+      comDriver.$recv -> comDriverDiscard.drvReceiveIn
+      comDriverDiscard.drvReceiveReturnOut -> comDriver.recvReturnIn
+      comDriverDiscard.dataOut -> comDriverDiscard.dataReturnIn
+    }
+
     connections FileHandling_DataProducts {
       # Data Products to File Downlink
       DataProducts.dpCat.fileOut -> FileHandling.fileDownlink.SendFile
@@ -112,6 +122,7 @@ module Deployments {
       rateGroup_1Hz.RateGroupMemberOut[3] -> ComCcsds.comQueue.run
       rateGroup_1Hz.RateGroupMemberOut[4] -> ComCcsds.aggregator.timeout
       rateGroup_1Hz.RateGroupMemberOut[5] -> CdhCore.cmdDisp.run
+      rateGroup_1Hz.RateGroupMemberOut[6] -> comDriver.run
 
       # 0.5Hz rate group
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup_0_5Hz] -> rateGroup_0_5Hz.CycleIn

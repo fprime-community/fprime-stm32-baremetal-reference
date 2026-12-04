@@ -6,10 +6,10 @@
 #include <FprimeStm32BaremetalReference/Deployments/RadioReference/Top/RadioReferenceTopologyAc.hpp>
 #include <fprime-stm32/Allocator/BootstrapAllocator.hpp>
 #include <fprime-baremetal/Os/Baremetal/MicroFs/MicroFs.hpp>
+#include <Fw/Logger/Logger.hpp>
 #include <cstring>
 
 #include "stm32h7xx_hal.h"
-#include "usart.h"
 // Note: Uncomment when using Svc:TlmPacketizer
 //#include <FprimeStm32BaremetalReference/Deployments/RadioReference/Top/RadioReferencePacketsAc.hpp>
 
@@ -21,9 +21,22 @@ namespace Deployments {
 // bring-up diagnostics below call this instead, straight to the USART1 HAL
 // handle MX_USART1_UART_Init() sets up -- this deployment has no F' Com/UART
 // component (RF is the Com adapter), so there is no port to route through.
+class Stm32UsartLogger : public Fw::Logger {
+  protected:
+    void writeMessage(const Fw::ConstStringBase& message) override {
+        const FwSizeType len = message.length();
+        if (len == 0) {
+            return;
+        }
+        Fw::Buffer buffer(reinterpret_cast<U8*>(const_cast<CHAR*>(message.toChar())), len);
+        (void)comDriver.send_handlerBase(0, buffer);
+    }
+};
+
+static Stm32UsartLogger usartLogger;
+
 static void debugLog(const char* message) {
-    HAL_UART_Transmit(&huart1, reinterpret_cast<const uint8_t*>(message), static_cast<uint16_t>(strlen(message)),
-                       100);
+    Fw::Logger::log(message);
 }
 
 Svc::RateGroupDriver::DividerSet rateGroupDivisorsSet{{{100, 0}, {200, 0}, {400, 0}, {1, 0}}};
@@ -79,11 +92,10 @@ void configureTopology() {
     Os::Baremetal::MicroFs::registerAlias("PrmDb.dat", "/bin0/file1");
     FileHandling::prmDb.configure("PrmDb.dat");
 
-    // USART1 is not wired as an F' Com adapter in this deployment -- RF (Rfm9X)
-    // is the Com adapter. Opened directly via the CubeMX-generated init only so
-    // debugLog() diagnostics below (and any later ones) have somewhere to go,
-    // since Os::Console is a no-op stub on this platform.
-    MX_USART1_UART_Init();
+    // DMA mode, matching ReferenceDeployment's comDriver.open() call.
+    (void)comDriver.open(FW_COM_BUFFER_MAX_SIZE, Stm32::UsartInstance::Usart1, 0, 0, 115200);
+    Fw::Logger::registerLogger(&usartLogger);
+    debugLog("\n[INFO] RadioReference booting -- debug log over USART1 (ST-LINK VCP, 115200 8N1)\n");
 
     // On-board LED1 (PF10), driven as a push-pull output
     const Fw::Success gpioDriverOpened = gpioDriver.open(Stm32::GpioPort::F, GPIO_PIN_10, Fw::Direction::OUT);
@@ -100,6 +112,8 @@ void configureTopology() {
         Rfm9X::spiDriver.open(Stm32::SpiInstance::Spi5, Stm32::GpioPort::K, GPIO_PIN_0, 100, Stm32::TransferMode::DMA);
     if (rfm9XSpiOpened == Fw::Success::FAILURE) {
         debugLog("[ERROR] Failed to open RFM9X SPI driver\n");
+    } else {
+        debugLog("[INFO] RFM9X SPI driver opened (SPI5, DMA mode)\n");
     }
     const Fw::Success rfm9XResetOpened = Rfm9X::resetGpio.open(Stm32::GpioPort::K, GPIO_PIN_2, Fw::Direction::OUT);
     if (rfm9XResetOpened == Fw::Success::FAILURE) {
@@ -108,6 +122,7 @@ void configureTopology() {
 
     // 10 ms tick period, matching the 100Hz rate group this manager is scheduled on.
     Rfm9X::rfm9XManager.configure(10);
+    debugLog("[INFO] Setup complete -- watch for Rfm9XManager's RadioReady/ConfigurationFailed events below\n");
 }
 
 void setupTopology(const TopologyState& state) {

@@ -73,6 +73,12 @@ module Deployments {
 
   instance timer: Stm32.STM32Timer base id 0x10013000
 
+  # Debug text console only (USART1, ST-LINK VCP)
+  instance comDriver: Stm32.Stm32UartDriver base id 0x10014000
+
   instance gpioDriver: Stm32.Stm32GpioDriver base id 0x10015000
+
+  # Discards UART RX data while returning the driver's receive buffers.
+  instance comDriverDiscard: Svc.ComStub base id 0x10016000
 
 }

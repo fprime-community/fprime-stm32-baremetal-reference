@@ -9,6 +9,7 @@
 #include <Os/Os.hpp>
 #include <fprime-baremetal/Os/TaskRunner/TaskRunner.hpp>
 #include <fprime-stm32/Drv/STM32Timer/STM32Timer.hpp>
+#include <fprime-stm32/Drv/STM32UartDriver/Stm32UartDriver.hpp>
 #include <main.h>
 #include <stm32h7_clock.h>
 #include <tim2_clock.h>
@@ -42,5 +43,8 @@ int main() {
         // Rfm9X::spiDriver, which is opened in TransferMode::DMA so
         // Rfm9XManager can speak Stm32SpiDriver's async contract natively.
         Rfm9X::spiDriver.poll();
+
+        // Drain comDriver's TX ring via DMA
+        Deployments::comDriver.poll();
     }
 }

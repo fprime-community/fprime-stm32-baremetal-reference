@@ -61,7 +61,7 @@ constant FW_LOG_TEXT_BUFFER_SIZE = 40
 
 @ Configuration for Fw::String
 @ Note: FPrimeBasicTypes.hpp needs to be updated to sync enum
-constant FW_FIXED_LENGTH_STRING_SIZE = 48
+constant FW_FIXED_LENGTH_STRING_SIZE = 128
 
 # ---------------------------------------------------------------------
 # Other constants
