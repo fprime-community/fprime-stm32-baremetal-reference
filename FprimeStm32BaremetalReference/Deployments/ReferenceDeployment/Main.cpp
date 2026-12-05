@@ -42,5 +42,14 @@ int main() {
         // Poll the TIM2 CH2 hardware tick source and the UART driver.
         ReferenceDeployment::timer.poll();
         ReferenceDeployment::comDriver.poll();
+
+        // Drain any in-flight DMA-mode SPI/I2C transfer. A harmless no-op
+        // for a POLLED-mode instance (Bmp280::bmpDriver, MpuImu::imuDriver);
+        // required for Rfm9X::spiDriver, which is opened in
+        // TransferMode::DMA so Rfm9XManager can speak Stm32SpiDriver's
+        // async contract natively.
+        Bmp280::bmpDriver.poll();
+        MpuImu::imuDriver.poll();
+        Rfm9X::spiDriver.poll();
     }
 }
