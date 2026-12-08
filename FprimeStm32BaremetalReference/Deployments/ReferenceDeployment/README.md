@@ -4,7 +4,7 @@ The project's primary bare-metal deployment for the STM32H753XI board. UART
 is the live ground link in both directions; an RFM9X LoRa radio is also
 present as an echo-test facility on a separate, unframed path.
 
-This deployment is `restrict_platforms(stm32h7)` (`CMakeLists.txt:10`) — a
+This deployment is `restrict_platforms(stm32h7)` (declared in `CMakeLists.txt`) — a
 native `fprime-util generate` silently excludes it.
 
 ## Build
@@ -36,8 +36,8 @@ STM32_Programmer_CLI --connect port=SWD \
   --verify --start
 ```
 
-The HIL workflow instead uses OpenOCD
-(`.github/workflows/hil.yml:189-191`), which is **CI-specific** — that
+The HIL workflow instead uses OpenOCD (its "Flash board via OpenOCD/ST-Link"
+step in `.github/workflows/hil.yml`), which is **CI-specific** — that
 runner has OpenOCD and the ST-Link udev rules pre-provisioned:
 
 ```shell
@@ -51,7 +51,7 @@ OpenOCD line as documentation of what CI does.
 ## Running the GDS
 
 `fprime-gds` does **not** launch the application binary for this project.
-The root `fprime-gds.yml` sets `no-app` (`fprime-gds.yml:10-11`) because the
+The root `fprime-gds.yml` sets `no-app` because the
 board is already flashed and running; the GDS only attaches to the serial
 link.
 
@@ -73,7 +73,7 @@ drop-in alternative; see the root README.
 
 ## Subtopologies
 
-This deployment imports **seven** subtopologies (`Top/topology.fpp:19-25`):
+This deployment imports **seven** subtopologies (declared in `Top/topology.fpp`):
 
 - **CdhCore** — command dispatch, events, telemetry, health
 - **ComCcsds** (`ComCcsds.Subtopology`, the variant that includes a
@@ -89,13 +89,13 @@ This deployment imports **seven** subtopologies (`Top/topology.fpp:19-25`):
 Two independent paths, which is the detail most easily misread:
 
 1. **UART — the live GDS link.** `connections Communications`
-   (`Top/topology.fpp:94-106`) wires `comDriver`
+   in `Top/topology.fpp` wires `comDriver`
    (`Stm32.Stm32UartDriver`) to `ComCcsds.comStub` in both directions.
    Commands arrive here and telemetry, events, and files leave here.
-   115200 8N1 (`Top/ReferenceDeploymentTopology.cpp:32`).
+   115200 8N1 (set in `Top/ReferenceDeploymentTopology.cpp`).
 
 2. **RFM9X — raw packets, bypassing framing.** `connections Rfm9XBuffers`
-   (`Top/topology.fpp:147-157`) wires `Rfm9X.rfm9XManager` **directly to
+   in `Top/topology.fpp` wires `Rfm9X.rfm9XManager` **directly to
    `radioTest`** — `rfm9XManager.dataOut -> radioTest.receive` and
    `radioTest.transmit -> rfm9XManager.dataIn`. No F´ frames, no framing
    stack, and `comStatusOut` is left unwired. This path is the echo test
@@ -107,15 +107,15 @@ Contrast with `RadioReference`, where the radio replaces UART at the
 
 ## Scheduling
 
-TIM2 produces a 10 ms base tick (`Top/ReferenceDeploymentTopology.cpp:60`),
+TIM2 produces a 10 ms base tick (set up in `Top/ReferenceDeploymentTopology.cpp`),
 divided by `rateGroupDriver` into 1 Hz, 0.5 Hz, 0.25 Hz, and 100 Hz
-(divisors `{100, 200, 400, 1}`, `:21-22`). The radio manager runs on the
-100 Hz group (`Top/topology.fpp:144`) and is polled, not interrupt-driven —
+(divisors `{100, 200, 400, 1}`). The radio manager runs on the
+100 Hz group (wired in `Top/topology.fpp`) and is polled, not interrupt-driven —
 there is no DIO0 interrupt anywhere in this project.
 
 `Main.cpp` is a cyclic executive: `taskRunner.runAll()` followed by
 `timer.poll()`, `comDriver.poll()`, and the sensor/radio SPI/I2C `poll()`
-calls (`Main.cpp:37-54`). No threads, no OS.
+calls. No threads, no OS.
 
 ## Notes
 
@@ -124,7 +124,7 @@ calls (`Main.cpp:37-54`). No threads, no OS.
   inputs — `Main.cpp` passes `{}` and the baud rate is a compile-time
   constant in the topology. Do not treat them as knobs.
 - Telemetry packetization is off: the `ReferenceDeploymentPackets.fppi`
-  include is commented out (`Top/topology.fpp:67`).
+  include is commented out in `Top/topology.fpp`.
 - Buffer and frame sizes are build-global across both deployments; see
   [`../../config/docs/buffer-sizing.md`](../../config/docs/buffer-sizing.md).
 - Pins, buses, SPI5 sharing, and clocking:

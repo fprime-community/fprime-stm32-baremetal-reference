@@ -7,7 +7,7 @@ and downlink telemetry. UART is reduced to a one-way bring-up console.
 
 This is not a ground gateway. It is flight-side software, using the same
 linker script, startup file, and `TaskRunner::runAll()` cyclic executive,
-and it is `restrict_platforms(stm32h7)` (`CMakeLists.txt:10`) — a native
+and it is `restrict_platforms(stm32h7)` (declared in `CMakeLists.txt`) — a native
 `fprime-util generate` silently excludes it.
 
 ## Build
@@ -39,11 +39,11 @@ STM32_Programmer_CLI --connect port=SWD \
   --verify --start
 ```
 
-The HIL workflow uses OpenOCD (`.github/workflows/hil.yml:189-191`), which
-is **CI-specific**. Note that the workflow pins
-`DEPLOYMENT: ReferenceDeployment` (`hil.yml:50`), so **CI has never flashed
-or exercised this deployment** — the equivalent OpenOCD line below is
-untested here:
+The HIL workflow uses OpenOCD (`.github/workflows/hil.yml`'s "Flash board via
+OpenOCD/ST-Link" step), which is **CI-specific**. Note that the workflow pins
+its `DEPLOYMENT` environment variable to `ReferenceDeployment`, so **CI has
+never flashed or exercised this deployment** — the equivalent OpenOCD line
+below is untested here:
 
 ```shell
 openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
@@ -53,11 +53,11 @@ openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
 ## Running the GDS
 
 `fprime-gds` does **not** launch the application binary for this project —
-the root `fprime-gds.yml` sets `no-app` (`fprime-gds.yml:10-11`) because the
+the root `fprime-gds.yml` sets `no-app` because the
 board is pre-flashed.
 
 Use the `fprime-gds.yml` **in this directory** — not the root one, which
-hardcodes `ReferenceDeployment`'s dictionary (`fprime-gds.yml:9`) and would
+hardcodes `ReferenceDeployment`'s dictionary and would
 attach the wrong dictionary to this topology. Run from the **project root**
 so the relative dictionary path resolves:
 
@@ -84,7 +84,7 @@ that is **not part of this project or this release**.
 
 ## Subtopologies
 
-This deployment imports **five** subtopologies (`Top/topology.fpp:19-23`):
+This deployment imports **five** subtopologies (declared in `Top/topology.fpp`):
 
 - **CdhCore** — command dispatch, events, telemetry, health
 - **ComCcsds.FramingSubtopology** — the CCSDS framing stack **without** a
@@ -98,15 +98,14 @@ this deployment.
 
 ## The radio as the `Svc.Com` adapter
 
-`connections Rfm9XCom` (`Top/topology.fpp:84-97`) wires all five `Svc.Com`
+`connections Rfm9XCom` in `Top/topology.fpp` wires all five `Svc.Com`
 ports between the framing subtopology and `Rfm9X.rfm9XManager`: the
 `dataOut`/`dataIn` pair in each direction, the matching
 `dataReturnOut`/`dataReturnIn` pair, and
-`rfm9XManager.comStatusOut -> ComCcsds.FramingSubtopology.comStatusIn`
-(`:90`).
+`rfm9XManager.comStatusOut -> ComCcsds.FramingSubtopology.comStatusIn`.
 
 `Rfm9XManager` can stand in for `Svc.ComStub` because it imports the
-`Svc.Com` interface itself (`Rfm9XManager.fpp:102`). The swap is a topology
+`Svc.Com` interface itself (`Rfm9XManager.fpp`). The swap is a topology
 change only.
 
 Because `comStatusOut` is wired here, the ComQueue back-pressure/retry path
@@ -119,27 +118,27 @@ unconnected. This distinction matters for
 
 - **Receive is discarded.** `comDriver.$recv` routes into
   `comDriverDiscard` — a `Svc.ComStub` instance
-  (`Top/instances.fpp:82`) whose `dataOut` loops directly back to its own
-  `dataReturnIn` (`Top/topology.fpp:99-105`). Receive buffers are returned
+  declared in `Top/instances.fpp` whose `dataOut` loops directly back to its own
+  `dataReturnIn` in `Top/topology.fpp`. Receive buffers are returned
   to the driver and the data is dropped. **No command can be uplinked over
   UART in this deployment.**
 - **Transmit is a bring-up log.** `Fw::Logger::log()` is a dead no-op on
   this platform, so the topology registers a custom `Stm32UsartLogger`
-  (`Top/RadioReferenceTopology.cpp:24-36`, registered at `:97`) writing
-  straight to the USART1 HAL handle at 115200 8N1 (`:96`). There is no F´
+  (declared in `Top/RadioReferenceTopology.cpp`) writing
+  straight to the USART1 HAL handle at 115200 8N1. There is no F´
   Com component on the UART path.
 
 Watch this console for `Rfm9XManager`'s `RadioReady` /
-`ConfigurationFailed` events during bring-up (`:125`) — if the radio never
+`ConfigurationFailed` events during bring-up — if the radio never
 configures, it cannot report that over its own link.
 
 ## Scheduling
 
-TIM2 produces a 10 ms base tick (`Top/RadioReferenceTopology.cpp:79`),
+TIM2 produces a 10 ms base tick (set up in `Top/RadioReferenceTopology.cpp`),
 divided by `rateGroupDriver` into 1 Hz, 0.5 Hz, 0.25 Hz, and 100 Hz
-(divisors `{100, 200, 400, 1}`, `:42-43`). The radio manager runs on the
-100 Hz group (`Top/topology.fpp:141`) with a matching 10 ms tick
-(`configure(10)`, `:124`).
+(divisors `{100, 200, 400, 1}`). The radio manager runs on the
+100 Hz group (wired in `Top/topology.fpp`) with a matching 10 ms tick
+(`configure(10)`).
 
 The radio is **polled, not interrupt-driven.** There is no DIO0 external
 interrupt in this project. That is adequate because the SX1276 is
@@ -149,8 +148,7 @@ reasoning is in
 [`../docs/comms-architecture.md`](../docs/comms-architecture.md).
 
 `Main.cpp` is a cyclic executive: `taskRunner.runAll()`, then
-`timer.poll()`, `Rfm9X::spiDriver.poll()`, and `comDriver.poll()`
-(`Main.cpp:35-49`).
+`timer.poll()`, `Rfm9X::spiDriver.poll()`, and `comDriver.poll()`.
 
 ## Ground peer (demo only)
 
@@ -167,15 +165,15 @@ this repository.
 ## Notes
 
 - `gpioDriver` is declared and opened on PF10
-  (`Top/topology.fpp:37`, `Top/RadioReferenceTopology.cpp:101`) but
+  (declared in `Top/topology.fpp`, opened in `Top/RadioReferenceTopology.cpp`) but
   **nothing is connected to it** — the `connections RadioReference` block
-  is empty (`Top/topology.fpp:150-152`). There is no LED capability here.
+  is empty. There is no LED capability here.
 - `TopologyState::uartDevice` and `TopologyState::baudRate`
-  (`Top/RadioReferenceTopologyDefs.hpp:66-67`) are dead — `Main.cpp`
+  (declared in `Top/RadioReferenceTopologyDefs.hpp`) are dead — `Main.cpp`
   passes `{}` and the baud rate is hardcoded. Not configuration.
 - Telemetry packetization is off: the `RadioReferencePackets.fppi` include
-  is commented out (`Top/topology.fpp:57`).
-- A `static_assert` in `Top/RadioReferenceTopology.cpp:56-58` enforces that
+  is commented out in `Top/topology.fpp`.
+- A `static_assert` in `Top/RadioReferenceTopology.cpp` enforces that
   a TM frame fits one LoRa packet (224 ≤ 255). Full derivation:
   [`../../config/docs/buffer-sizing.md`](../../config/docs/buffer-sizing.md).
 - Pins, buses, and clocking:

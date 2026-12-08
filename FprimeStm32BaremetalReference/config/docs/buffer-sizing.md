@@ -2,29 +2,30 @@
 
 Why the communication buffer sizes in this project are what they are, and
 what breaks if they change. Builds on the rationale comment already in
-[`fprime/ComCfg.fpp:13-29`](../fprime/ComCfg.fpp), which is the primary
+[`fprime/ComCfg.fpp`](../fprime/ComCfg.fpp), which is the primary
 source for the frame-size decision.
 
-Every constant below is cited to a file and line. Nothing here is a
+Every constant below is cited to a defining file and symbol, not a line
+number, since the latter drift with unrelated edits. Nothing here is a
 recommendation; it is a record of the current values and the constraints
 that bind them.
 
 ## The constants
 
-| Constant | Value | Defined at |
+| Constant | Value | Defined in |
 |---|---|---|
-| `FW_COM_BUFFER_MAX_SIZE` | 200 | `config/fprime/FpConstants.fpp:20` |
-| `FW_FILE_BUFFER_MAX_SIZE` | 200 | `config/fprime/FpConstants.fpp:54` |
-| `ComCfg.TmFrameFixedSize` | 224 | `config/fprime/ComCfg.fpp:30` |
-| `Svc.Ccsds.TmHeaderSize` | 6 | `lib/fprime/Svc/Ccsds/Types/Types.fpp:148` |
-| `Svc.Ccsds.TmTrailerSize` | 2 | `lib/fprime/Svc/Ccsds/Types/Types.fpp:150` |
-| `Svc.Ccsds.TmDataFieldSize` | 216 (derived) | `lib/fprime/Svc/Ccsds/Types/Types.fpp:152` |
-| `ComCcsdsConfig.Aggregator.aggregationSize` | `= TmDataFieldSize` | `config/fprime/services/ComCcsdsConfig.fpp:37` |
-| `ComCcsdsConfig.Aggregator.enablePacketSpanning` | `false` | `config/fprime/services/ComCcsdsConfig.fpp:38` |
-| `Rfm9X.ManagerCfg.MAX_PAYLOAD_LENGTH` | 255 | `config/fprime-sensors/Rfm9XManagerCfg.fpp:36` |
+| `FW_COM_BUFFER_MAX_SIZE` | 200 | `config/fprime/FpConstants.fpp` |
+| `FW_FILE_BUFFER_MAX_SIZE` | 200 | `config/fprime/FpConstants.fpp` |
+| `ComCfg.TmFrameFixedSize` | 224 | `config/fprime/ComCfg.fpp` |
+| `Svc.Ccsds.TmHeaderSize` | 6 | `lib/fprime/Svc/Ccsds/Types/Types.fpp` |
+| `Svc.Ccsds.TmTrailerSize` | 2 | `lib/fprime/Svc/Ccsds/Types/Types.fpp` |
+| `Svc.Ccsds.TmDataFieldSize` | 216 (derived) | `lib/fprime/Svc/Ccsds/Types/Types.fpp` |
+| `ComCcsdsConfig.Aggregator.aggregationSize` | `= TmDataFieldSize` | `config/fprime/services/ComCcsdsConfig.fpp` |
+| `ComCcsdsConfig.Aggregator.enablePacketSpanning` | `false` | `config/fprime/services/ComCcsdsConfig.fpp` |
+| `Rfm9X.ManagerCfg.MAX_PAYLOAD_LENGTH` | 255 | `config/fprime-sensors/Rfm9XManagerCfg.fpp` |
 
 Several command/event/telemetry/parameter buffer sizes are derived from
-`FW_COM_BUFFER_MAX_SIZE` (`FpConstants.fpp:26`, `:32`, `:39`, `:48`), so a
+`FW_COM_BUFFER_MAX_SIZE` in `FpConstants.fpp`, so a
 change to it propagates across the dictionary.
 
 ## Derivation chain
@@ -54,13 +55,14 @@ MIN_NON_SPANNING_AGGREGATION_SIZE
   = 213
 ```
 
-(`lib/fprime/Svc/ComAggregator/ComAggregator.hpp:64-66`;
+(`MIN_NON_SPANNING_AGGREGATION_SIZE` is defined in
+`lib/fprime/Svc/ComAggregator/ComAggregator.hpp`;
 `IdlePacket::MIN_SIZE` is itself `SpacePacketHeader::SERIALIZED_SIZE + 1`,
-`lib/fprime/Svc/Ccsds/Utils/IdlePacket.hpp:24`.)
+defined in `lib/fprime/Svc/Ccsds/Utils/IdlePacket.hpp`.)
 
 `ComAggregator::configure()` asserts
 `aggregationSize >= MIN_NON_SPANNING_AGGREGATION_SIZE` when spanning is
-disabled (`lib/fprime/Svc/ComAggregator/ComAggregator.cpp:56`). With the
+disabled (`lib/fprime/Svc/ComAggregator/ComAggregator.cpp`). With the
 current values that is `216 >= 213` — **3 bytes of slack.**
 
 ## The real ceiling is 203, and it is not enforced at build time
@@ -108,8 +110,7 @@ comparison reduced to `216 >= 217` and names the constants to lower. The
 
 Both live only in `RadioReference`. That placement is correct:
 `ReferenceDeployment`'s radio path is wired straight to `radioTest` and
-carries raw packets, not TM frames
-(`ReferenceDeployment/Top/topology.fpp:147-157`), so neither the radio
+carries raw packets, not TM frames (see its `topology.fpp`), so neither the radio
 payload limit nor the CCSDS aggregation floor constrains it. See
 [`Deployments/docs/comms-architecture.md`](../../Deployments/docs/comms-architecture.md).
 
@@ -117,8 +118,8 @@ payload limit nor the CCSDS aggregation floor constrains it. See
 
 F´ configuration overrides match by file name across the whole CMake
 configure, so `ComCfg.fpp` here applies to **both** deployments — not just
-the one whose radio motivated the 224-byte choice. `ComCfg.fpp:26-29`
-already flags this, and it is confirmed by the generated dictionaries: both
+the one whose radio motivated the 224-byte choice. `ComCfg.fpp`'s own
+comment already flags this, and it is confirmed by the generated dictionaries: both
 deployments report a 224-byte TM frame. `ReferenceDeployment`'s UART GDS
 link has no 255-byte constraint, but a 224-byte frame does not break it
 either.
@@ -135,12 +136,12 @@ throughput is therefore bounded by frame rate, not by buffer size. Raising
 throughput means either enabling `enablePacketSpanning`, or sizing the data
 field for N file packets exactly (or with at least a minimum idle packet to
 spare) — which for `RadioReference` runs into the 255-byte LoRa payload
-limit well before N gets large. `ComCfg.fpp:13-19` states this constraint
-in its own words.
+limit well before N gets large. `ComCfg.fpp`'s own comment states this
+constraint in its own words.
 
 ## BufferManager sizes were not shrunk alongside
 
-`ComCcsdsConfig.BuffMgr` (`config/fprime/services/ComCcsdsConfig.fpp:41-48`)
+`ComCcsdsConfig.BuffMgr` (declared in `config/fprime/services/ComCcsdsConfig.fpp`)
 still carries:
 
 | Constant | Value |
