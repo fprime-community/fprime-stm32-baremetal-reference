@@ -1,16 +1,33 @@
-# This is a configuration file for the F´ GDS application.
+# This is a configuration file for the F´ GDS application (also read by fprime-yamcs,
+# which accepts the same CLI options). See lib/fprime-yamcs/README.md.
 
 # The command-line options specified here will be passed to the GDS when it is launched
 # from the current directory. Entries with no associated values are passed as `--flags`
 # and entries with associated values are passed as `--key <value>` pairs to the CLI
 #
-# Example:
+# Paths are resolved relative to the working directory, so run `fprime-gds` from the
+# project root with `--config` pointing here:
 #
-# ```yaml
-# command-line-options:
-#   ip-client:
-#   ip-port: 50055
-# ```
-
+#     fprime-gds --config FprimeStm32BaremetalReference/Deployments/RadioReference/fprime-gds.yml
 
 command-line-options:
+  # Cross-compiled dictionary for THIS deployment. The root fprime-gds.yml hardcodes
+  # ReferenceDeployment's dictionary, which does not describe this topology.
+  dictionary: build-artifacts/stm32h7/RadioReference/dict/RadioReferenceTopologyDictionary.json
+  # The board is already flashed and running; don't launch a binary
+  no-app:
+  # This deployment's Svc.Com boundary is wired to Rfm9X.rfm9XManager, not to the UART
+  # driver, so the GDS does not attach to this board directly. It attaches to the
+  # ground-side peer that bridges USB-serial to RF, and that peer presents a serial
+  # device to the host -- hence `uart` here rather than an IP transport.
+  communication-selection: uart
+  uart-device: /dev/ttyACM1
+  # The device node belongs to the ground-side bridge, NOT to this board's ST-LINK.
+  # It is left unset because the node depends on which bridge is attached and on USB
+  # enumeration order; pass it explicitly, e.g.
+  #     fprime-gds --config <this file> --uart-device /dev/ttyACM1 --uart-baud 115200
+  #
+  # The only bridge exercised so far is the external NUCLEO-F401RE gateway at
+  # https://github.com/Iva-L/RadioGateway, which is a demo peer and is NOT part of
+  # this project or this release.
+  uart-baud: 115200
