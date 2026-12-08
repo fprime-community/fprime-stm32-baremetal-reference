@@ -21,13 +21,14 @@ command-line-options:
   # ground-side peer that bridges USB-serial to RF, and that peer presents a serial
   # device to the host -- hence `uart` here rather than an IP transport.
   communication-selection: uart
-  uart-device: /dev/ttyACM1
-  # The device node belongs to the ground-side bridge, NOT to this board's ST-LINK.
-  # It is left unset because the node depends on which bridge is attached and on USB
-  # enumeration order; pass it explicitly, e.g.
-  #     fprime-gds --config <this file> --uart-device /dev/ttyACM1 --uart-baud 115200
+  # This device node belongs to the ground-side bridge, NOT to this board's ST-LINK
+  # (which enumerates as /dev/ttyACM0 and carries only the debug console here).
+  # The node depends on USB enumeration order, so override it if the bridge lands
+  # elsewhere:
+  #     fprime-gds --config <this file> --uart-device /dev/ttyACM2
   #
   # The only bridge exercised so far is the external NUCLEO-F401RE gateway at
   # https://github.com/Iva-L/RadioGateway, which is a demo peer and is NOT part of
   # this project or this release.
+  uart-device: /dev/ttyACM1
   uart-baud: 115200
