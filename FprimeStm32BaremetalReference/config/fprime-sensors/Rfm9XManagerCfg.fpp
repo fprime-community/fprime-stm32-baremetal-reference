@@ -1,5 +1,10 @@
 module Rfm9X {
     module ManagerCfg {
+        @ This project's installed radio is the Adafruit RFM9X/RFM95W 900 MHz
+        @ variant. Overriding the library's generic 434 MHz default here applies
+        @ to every deployment in this project.
+        constant DEFAULT_FREQUENCY_HZ = 915000000
+
         @ Bound on time spent waiting for TxDone after requesting TX mode, in
         @ milliseconds. LoRa time-on-air grows sharply with spreading factor
         @ and shrinks with bandwidth (datasheet section 4.1.1); this default
