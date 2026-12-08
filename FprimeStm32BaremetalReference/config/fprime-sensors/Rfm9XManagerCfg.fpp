@@ -35,10 +35,21 @@ module Rfm9X {
         @ ground-station traffic isn't bounded to a smaller fixed size.
         constant MAX_PAYLOAD_LENGTH = 255
 
-        @ Rfm9X.comStatusOut is unwired in this topology (no ComQueue retry
-        @ path), so Rfm9XManager::usesLocalTxHold() is active and this queue
-        @ genuinely holds frames -- keep the library default rather than
-        @ shrinking it.
+        @ This file is build-global (F Prime configuration overrides match by
+        @ file name across the whole CMake configure), so this depth applies to
+        @ both deployments, which wire comStatusOut differently:
+        @   - ReferenceDeployment leaves Rfm9X.comStatusOut unwired -- the radio
+        @     goes straight to radioTest, bypassing the framing stack
+        @     (ReferenceDeployment/Top/topology.fpp:147-157). There is no
+        @     ComQueue retry path, so Rfm9XManager::usesLocalTxHold() is active
+        @     and this queue genuinely holds frames.
+        @   - RadioReference wires Rfm9X.comStatusOut into the framing
+        @     subtopology's comStatusIn (RadioReference/Top/topology.fpp:90),
+        @     because the radio is that deployment's Svc.Com adapter. Back
+        @     pressure reaches ComQueue there, so the local TX hold is not the
+        @     mechanism carrying pending frames.
+        @ Keep the library default: it must satisfy the deployment that relies
+        @ on local hold, and it is harmless for the one that does not.
         constant PENDING_TX_DEPTH = 8
     }
 }
