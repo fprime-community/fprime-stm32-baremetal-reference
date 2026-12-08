@@ -219,16 +219,10 @@ void Error_Handler(void);
 #define A13_GPIO_Port GPIOG
 #define A12_Pin GPIO_PIN_2
 #define A12_GPIO_Port GPIOG
-#define LCD_G7_Pin GPIO_PIN_2
-#define LCD_G7_GPIO_Port GPIOK
 #define A5_Pin GPIO_PIN_5
 #define A5_GPIO_Port GPIOF
 #define A4_Pin GPIO_PIN_4
 #define A4_GPIO_Port GPIOF
-#define LCD_G5_Pin GPIO_PIN_0
-#define LCD_G5_GPIO_Port GPIOK
-#define LCD_G6_Pin GPIO_PIN_1
-#define LCD_G6_GPIO_Port GPIOK
 #define LCD_G4_Pin GPIO_PIN_11
 #define LCD_G4_GPIO_Port GPIOJ
 #define ULPI_STP_Pin GPIO_PIN_0

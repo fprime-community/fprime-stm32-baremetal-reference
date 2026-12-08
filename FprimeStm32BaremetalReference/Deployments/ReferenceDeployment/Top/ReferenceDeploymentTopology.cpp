@@ -18,13 +18,14 @@
 // This is also the namespace where the topology components are instantiated by FPP.
 namespace ReferenceDeployment {
 
-Svc::RateGroupDriver::DividerSet rateGroupDivisorsSet{{{100, 0}, {200, 0}, {400, 0}}};
-// Divisors against a 10 ms base clock: 1Hz, 0.5Hz, 0.25Hz
+Svc::RateGroupDriver::DividerSet rateGroupDivisorsSet{{{100, 0}, {200, 0}, {400, 0}, {1, 0}}};
+// Divisors against a 10 ms base clock: 1Hz, 0.5Hz, 0.25Hz, 100Hz
 
 // Context tokens for rate group members (unused, set to zero)
 Svc::ActiveRateGroup::ContextArray rateGroup_1HzContext(0);
 Svc::ActiveRateGroup::ContextArray rateGroup_0_5HzContext(0);
 Svc::ActiveRateGroup::ContextArray rateGroup_0_25HzContext(0);
+Svc::ActiveRateGroup::ContextArray rateGroup_100HzContext(0);
 
 enum TopologyConstants {
     // USART1 configuration
@@ -62,6 +63,7 @@ void configureTopology() {
     rateGroup_1Hz.configure(rateGroup_1HzContext);
     rateGroup_0_5Hz.configure(rateGroup_0_5HzContext);
     rateGroup_0_25Hz.configure(rateGroup_0_25HzContext);
+    rateGroup_100Hz.configure(rateGroup_100HzContext);
 
     // Command sequencer needs to allocate memory to hold contents of command sequences
     cmdSeq.allocateBuffer(0, Stm32::getBootstrapAllocator(), 5 * 1024);
@@ -83,14 +85,41 @@ void configureTopology() {
         Fw::Logger::log("[ERROR] Failed to open GPIO\n");
     }
 
-    // BMP280 initialization
-    const Fw::Success bmpDriverOpened = Bmp280::bmpDriver.open(Stm32::SpiInstance::Spi5, Stm32::GpioPort::F, GPIO_PIN_6, 100);
+    // BMP280 initialization. POLLED for now: validates the updated
+    // Stm32SpiDriver (async/poll() support added alongside Stm32I2cDriver)
+    // against real hardware before any sensor opts into DMA mode.
+    const Fw::Success bmpDriverOpened = Bmp280::bmpDriver.open(Stm32::SpiInstance::Spi5, Stm32::GpioPort::F, GPIO_PIN_6,
+                                                                100, Stm32::TransferMode::POLLED);
     if(bmpDriverOpened == Fw::Success::FAILURE) {
         Fw::Logger::log("[ERROR] Failed to open BMP280 SPI driver\n");
     }
 
     // IMU Manager initialization
     MpuImu::imuManager.configure(0x68);
+
+    // RFM9X LoRa radio initialization. Shares SPI5 (PF7 SCK, PF8 MISO, PF9 MOSI)
+    // with Bmp280.bmpDriver via a distinct software CS pin. PK0 is CS and
+    // PK2 is NRESET; these are LCD pins, so the LCD cannot be used with this
+    // wiring. The GPIO drivers configure them as outputs.
+    // DMA mode: Rfm9XManager now speaks Stm32SpiDriver's async contract
+    // natively (spiWriteReadAsync/spiWriteReadAsyncComplete), so this
+    // instance must be opened in TransferMode::DMA -- POLLED only serves
+    // the blocking Drv.Spi port, which this instance no longer uses.
+    // CubeMX links SPI5 RX/TX to DMA1 streams 2/3; open() asserts if the
+    // DMA linkage is missing.
+    const Fw::Success rfm9XSpiOpened =
+        Rfm9X::spiDriver.open(Stm32::SpiInstance::Spi5, Stm32::GpioPort::K, GPIO_PIN_0, 100, Stm32::TransferMode::DMA);
+    if (rfm9XSpiOpened == Fw::Success::FAILURE) {
+        Fw::Logger::log("[ERROR] Failed to open RFM9X SPI driver\n");
+    }
+    const Fw::Success rfm9XResetOpened = Rfm9X::resetGpio.open(Stm32::GpioPort::K, GPIO_PIN_2, Fw::Direction::OUT);
+    if (rfm9XResetOpened == Fw::Success::FAILURE) {
+        Fw::Logger::log("[ERROR] Failed to open RFM9X reset GPIO\n");
+    }
+
+    // FREQUENCY_HZ is parameter id 3 in the pinned Rfm9XManager.
+    radioTest.configure(Rfm9X::rfm9XManager.getIdBase() + 3);
+    Rfm9X::rfm9XManager.configure(10);
 }
 
 void setupTopology(const TopologyState& state) {
