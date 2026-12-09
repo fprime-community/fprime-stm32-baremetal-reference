@@ -3,8 +3,9 @@
 # Raspberry Pi runner wired to the physical board over UART/ST-Link.
 #
 # Runs on this repo's own push/PR (using the committed lib/fprime submodule pin) and
-# on workflow_dispatch from nasa/fprime's ext-fprime-stm32-baremetal-reference.yml,
-# which overlays an exact F´ commit under lib/fprime and polls this run's result.
+# on workflow_dispatch from nasa/fprime's generic external-ci.yml, which dispatches
+# this repo via its `stm32-baremetal` entry in .github/actions/ext-ci/manifest.json,
+# overlays an exact F´ commit under lib/fprime, and polls this run's result.
 
 name: HIL Tests (STM32H753XI-EVAL2)
 run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.dispatch_id != '' && format('hil {0} ({1}@{2})', inputs.dispatch_id, inputs.fprime_repository, inputs.fprime_ref) || '' }}

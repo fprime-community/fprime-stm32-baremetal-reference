@@ -6,6 +6,16 @@ F´ components needed to demonstrate a bare-metal flight-software architecture:
 static initialization, a cyclic executive, cooperative active components, and a
 bounded communication path.
 
+Two deployments are registered and built for `stm32h7`:
+
+- **`ReferenceDeployment`** — the UART ground-link deployment described
+  throughout this README. The `ComCcsds` framing subtopology downlinks over
+  USART1 DMA; the MPU-6050, BMP280, and Rfm9X subtopologies are all wired in.
+- **`RadioReference`** — the same core topology with the framing subtopology's
+  `Svc.Com` boundary wired to `Rfm9X.rfm9XManager` instead of the UART driver,
+  so command and telemetry travel over the LoRa link. See
+  [`FprimeStm32BaremetalReference/Deployments/RadioReference/README.md`](FprimeStm32BaremetalReference/Deployments/RadioReference/README.md).
+
 F´ (F Prime) is a component-driven framework for developing and deploying
 spaceflight and other embedded software applications. See the
 [F´ website](https://fprime.jpl.nasa.gov).
@@ -18,18 +28,22 @@ clock/tick-source glue, the linker script) stays owned by this project in
 `FprimeStm32BaremetalReference/Hardware/`. See the
 [`lib/fprime-stm32` module README](lib/fprime-stm32/README.md) for the full
 architecture and the driver-configuration pattern described below. Sensor
-components (currently an MPU-6050 IMU, wired directly to `Stm32I2cDriver`) come
-from the [`fprime-sensors`](https://github.com/fprime-community/fprime-sensors)
-submodule and connect directly to the STM32 drivers' ports.
+components come from the
+[`fprime-sensors`](https://github.com/fprime-community/fprime-sensors)
+submodule and connect directly to the STM32 drivers' ports: an MPU-6050 IMU on
+`Stm32I2cDriver` (I2C1), a BMP280 barometer on `Stm32SpiDriver` (SPI5), and an
+Rfm9X LoRa radio on `Stm32SpiDriver` (SPI5) plus `Stm32GpioDriver` for its
+chip-select and reset lines.
 
 ## Configuring which hardware ports are enabled
 
-Every STM32 driver (`Stm32UartDriver`, `Stm32I2cDriver`, `STM32Timer`) reads
+Every STM32 driver (`Stm32UartDriver`, `Stm32GpioDriver`, `Stm32I2cDriver`,
+`Stm32SpiDriver`, `STM32Timer`) reads
 which peripheral instance it's allowed to use from
 `Stm32Config.hpp` — a `#define`-per-instance file (e.g. `I2C1_INSTANCE`,
 `TIM2_INSTANCE`) that keeps a driver from touching a peripheral your board's
 `.ioc` never actually configured. The library ships a default copy at
-`lib/fprime-stm32/Drv/config/Stm32Config.hpp`; this project overrides it with
+`lib/fprime-stm32/fprime-stm32/Drv/config/Stm32Config.hpp`; this project overrides it with
 its own copy at `FprimeStm32BaremetalReference/config/fprime-stm32/Stm32Config.hpp`
 (via `settings.ini`'s `config_directory`) to match this board's real wiring.
 When starting a new project from this reference, edit the override copy, not
@@ -40,19 +54,13 @@ exact enable-then-select steps.
 
 ## Build
 
-The project uses the GNU Arm Embedded toolchain and the `stm32h7` F´ platform.
-From the project root:
+The project uses the GNU Arm Embedded toolchain and the `stm32h7` F´ platform,
+which `settings.ini` sets as `default_toolchain`. From the project root:
 
 ```shell
 source fprime-venv/bin/activate
 fprime-util generate -f
-fprime-util build -j"$(nproc)"
-```
-
-To build the deployment after generation:
-
-```shell
-ninja -C build-fprime-stm32h7 ReferenceDeployment
+fprime-util build --all -j"$(nproc)"
 ```
 
 ## ReferenceDeployment
@@ -118,6 +126,11 @@ fprime-venv/bin/ctest --test-dir build-fprime-automatic-native-ut --output-on-fa
 
 These tests do not replace an over-the-air test with the two physical boards.
 
+An external NUCLEO-F401RE gateway sketch (plain CubeMX C, no F´) exists at
+[Iva-L/RadioGateway](https://github.com/Iva-L/RadioGateway) as an optional
+demo peer for over-the-air experiments. It is **not part of this project or
+this release** and is not a deliverable.
+
 The radio's transmit gate uses the most recently read `SignalDetected` bit
 and existing holdoffs; it waits for a successful status read after startup,
 reset, reconfiguration, or a status-read error. `RxOngoing` alone does not
@@ -149,23 +162,45 @@ The reference linker script separates CPU-only state from DMA-visible storage:
 | `AXI_SRAM` | 512 KiB |
 | `DTCM_RAM` | 128 KiB |
 
-The latest recorded `baremetal-size stm32h7` result for the complete deployment
-(re-measured September 14, 2026, after the Week 8 topology wiring and Week 9
-driver-architecture split) was:
+The figures below were re-measured on **December 8, 2026** :
 
-| Region | Used | Remaining |
-| --- | ---: | ---: |
-| Flash (`.text`+`.data`) | 645,708 bytes | 69.2% |
-| AXI SRAM `.bss` | 261,308 bytes | 50.1% |
-| DTCM `.dtcm_bss` | 8,584 bytes | 93.5% |
-| Bootstrap pool | 112,656 of 131,072 bytes | 14.1% |
+**`ReferenceDeployment`**
 
-Flash and AXI SRAM `.bss` grew modestly (Week 8's `led`/`gpioDriver` topology
-wiring plus the Week 9 driver split adding a handful of new members per
-driver); DTCM `.dtcm_bss` is unchanged byte-for-byte. The bootstrap-pool
-figure is a runtime allocation count, not a static section size, and is
-carried over from the last hardware run (no board was attached in this
-measurement pass) — it should still be re-verified live once convenient.
+| Region | Used | Capacity | Used % | Free |
+| --- | ---: | ---: | ---: | ---: |
+| `FLASH` | 800,420 B | 2,097,152 B | 38.2% | 1,296,732 B |
+| `AXI_SRAM` | 245,500 B | 524,288 B | 46.8% | 278,788 B |
+| `DTCM_RAM` | 8,864 B | 131,072 B | 6.8% | 122,208 B |
+
+**`RadioReference`** (first figures ever recorded for this deployment)
+
+| Region | Used | Capacity | Used % | Free |
+| --- | ---: | ---: | ---: | ---: |
+| `FLASH` | 716,300 B | 2,097,152 B | 34.2% | 1,380,852 B |
+| `AXI_SRAM` | 244,296 B | 524,288 B | 46.6% | 279,992 B |
+| `DTCM_RAM` | 8,864 B | 131,072 B | 6.8% | 122,208 B |
+
+`RadioReference` is about 84 KiB smaller in flash, consistent with its leaner
+subtopology set — no MPU-6050 or BMP280, and `ComCcsds.FramingSubtopology`
+instead of the full `ComCcsds.Subtopology`. `DTCM_RAM` is byte-identical
+across both: that region holds only the interrupt-path state and the
+stack/heap reservation, neither of which varies with the component set.
+
+The bootstrap pool is now a **verified static figure**, not a carried-over
+runtime count. The `staticHeapPool` symbol is present in both ELFs at size
+`0x20000` = **131,072 bytes**, matching `FPRIME_STM32_BOOTSTRAP_POOL_SIZE` in
+`lib/fprime-stm32/cmake/platform/stm32h7.cmake:9`. It is reserved in `.bss`,
+so it accounts for roughly **half of all `AXI_SRAM` usage** in both
+deployments — the single largest consumer by a wide margin. How much of it is
+actually occupied after topology setup remains a runtime question that needs a
+live board to answer.
+
+`baremetal-size` is a console script of the `baremetal-size` package declared
+in `lib/fprime-baremetal/setup.py`. It is in no `requirements.txt`; install it
+with `pip install -e lib/fprime-baremetal` inside the venv. Note that its
+component-size pass currently crashes on `RadioReference`
+(`CalledProcessError` from an internal `grep ' B '` that matches nothing), so
+the region figures above were taken with `arm-none-eabi-size` directly.
 
 The reduced framework configuration in `config/` keeps queue depths, telemetry
 hash tables, command tables, and file catalog capacity proportional to this
@@ -195,19 +230,49 @@ Detailed board pin mappings, clock initialization, DMA cache requirements,
 driver behavior, hardware measurements, and the remaining STM32 soak tests are
 documented in [`lib/fprime-stm32/README.md`](lib/fprime-stm32/README.md).
 
+## Further documentation
+
+Project-specific reference material lives next to the code it describes:
+
+- [`FprimeStm32BaremetalReference/Hardware/docs/pin-bus-map.md`](FprimeStm32BaremetalReference/Hardware/docs/pin-bus-map.md)
+  — board pin and bus assignments.
+- [`FprimeStm32BaremetalReference/Deployments/docs/comms-architecture.md`](FprimeStm32BaremetalReference/Deployments/docs/comms-architecture.md)
+  — the communication path shared by both deployments.
+- [`FprimeStm32BaremetalReference/config/docs/buffer-sizing.md`](FprimeStm32BaremetalReference/config/docs/buffer-sizing.md)
+  — how the reduced framework configuration's queue and buffer sizes were
+  chosen.
+- [`FprimeStm32BaremetalReference/Deployments/RadioReference/README.md`](FprimeStm32BaremetalReference/Deployments/RadioReference/README.md)
+  — the LoRa-ground-link deployment.
+- [`CHANGELOG.md`](CHANGELOG.md).
+
+Per-component design documents are the `docs/sdd.md` beside each component, in
+this project and in the `lib/fprime-stm32`, `lib/fprime-baremetal`, and
+`lib/fprime-sensors` submodules.
+
 ## Testing
 
 Two independent layers of automated testing back this deployment:
 
 - **Host unit tests** (`fprime-util check`, run from a component's own
-  directory): every STM32 driver under `lib/fprime-stm32/Drv/` splits into a
-  hardware-independent implementation and a thin HAL boundary that's swapped
-  for a stub on the host, so `Stm32GpioDriver`, `Stm32UartDriver`, and
-  `STM32Timer` all get real GTest coverage without an ARM toolchain. See
+  directory): every STM32 driver under `lib/fprime-stm32/fprime-stm32/Drv/`
+  splits into a hardware-independent implementation and a thin HAL boundary
+  that's swapped for a stub on the host, so all five drivers —
+  `Stm32GpioDriver`, `Stm32I2cDriver`, `Stm32SpiDriver`, `Stm32UartDriver`,
+  and `STM32Timer` — get real GTest coverage without an ARM toolchain. See
   ["Host unit testing"](lib/fprime-stm32/README.md#host-unit-testing-fprime-util-check)
-  in `lib/fprime-stm32/README.md` for the pattern. `Stm32I2cDriver` follows
-  the same `Common`/`Real`/`Stub` split but has no `test/ut/` files written
-  yet — `register_fprime_ut` is scaffolded but commented out.
+  in `lib/fprime-stm32/README.md` for the pattern.
+
+  A testing build cache must be generated once before `fprime-util check` will
+  run, and CI adds `--coverage`:
+
+  ```shell
+  source fprime-venv/bin/activate
+  fprime-util generate --ut
+  cd lib/fprime-stm32/fprime-stm32/Drv/STM32I2cDriver && fprime-util check --coverage
+  ```
+
+  `.github/workflows/hil.yml` runs exactly this over six modules:
+  `FprimeStm32BaremetalReference/Components/Led` and all five drivers.
 - **Hardware-in-the-loop integration tests** (`pytest` + the F´ GDS
   Integration Test API, against the real board): `led_integration_tests.py`
   and `uart_integration_tests.py` drive commands over the live ground link
@@ -233,10 +298,10 @@ input in their workflow dispatch.
 - Run the full I2C exit-criterion soak (1,000-iteration read at 400 kHz with
   explicit event evidence for every injected error path — NACK, timeout, bus
   error), not just confirmed-working normal operation.
-- `Stm32I2cDriver` has no host unit tests yet, despite already following the
-  `Common`/`Real`/`Stub` split; write them.
-- When adding another `fprime-sensors` family (e.g. `Bmp280` for Week 11's
-  SPI driver), register only its `Types`/`Ports`/`Components` directly in
+- Write a `docs/sdd.md` for `Components/RadioTest` and for both deployments'
+  `Top` modules; none exists today.
+- When adding another `fprime-sensors` family, register only its
+  `Types`/`Ports`/`Components` directly in
   `CMakeLists.txt` — don't add the whole library via `library_locations` or
   that family's own top-level `CMakeLists.txt`. Both pull in that family's
   bundled example `Subtopology`, which hardcodes a `Drv.Linux*Driver` type

@@ -2,9 +2,9 @@ name: F' Style & Format Check
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ devel ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ devel ]
 
 jobs:
   format-check:

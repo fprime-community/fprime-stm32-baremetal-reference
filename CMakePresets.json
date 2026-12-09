@@ -41,7 +41,7 @@
         "inherits": "fprime",
         "binaryDir": "${sourceDir}/build-fprime-stm32h7",
         "cacheVariables": {
-          "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchain/stm32h7.cmake",
+          "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/lib/fprime-stm32/cmake/toolchain/stm32h7.cmake",
           "CMAKE_BUILD_TYPE": "Release"
         }
       },

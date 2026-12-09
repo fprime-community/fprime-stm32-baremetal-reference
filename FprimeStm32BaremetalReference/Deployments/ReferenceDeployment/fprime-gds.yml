@@ -1,16 +1,23 @@
-# This is a configuration file for the F´ GDS application.
+# This is a configuration file for the F´ GDS application (also read by fprime-yamcs,
+# which accepts the same CLI options). See lib/fprime-yamcs/README.md.
 
 # The command-line options specified here will be passed to the GDS when it is launched
 # from the current directory. Entries with no associated values are passed as `--flags`
 # and entries with associated values are passed as `--key <value>` pairs to the CLI
 #
-# Example:
+# Paths are resolved relative to the working directory, so run `fprime-gds` from the
+# project root with `--config` pointing here, or copy the dictionary path to suit a
+# different working directory:
 #
-# ```yaml
-# command-line-options:
-#   ip-client:
-#   ip-port: 50055
-# ```
-
+#     fprime-gds --config FprimeStm32BaremetalReference/Deployments/ReferenceDeployment/fprime-gds.yml
 
 command-line-options:
+  # Cross-compiled dictionary: avoids picking the native build's dictionary by mistake
+  dictionary: build-artifacts/stm32h7/ReferenceDeployment/dict/ReferenceDeploymentTopologyDictionary.json
+  # The board is already flashed and running; don't launch a binary
+  no-app:
+  # This deployment's ground link is USART1 DMA over the STLINK-V3E VCP (CN23).
+  # Matches the live link used by .github/workflows/hil.yml.
+  communication-selection: uart
+  uart-device: /dev/ttyACM0
+  uart-baud: 115200

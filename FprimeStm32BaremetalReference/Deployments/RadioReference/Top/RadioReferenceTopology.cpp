@@ -57,6 +57,18 @@ static_assert(static_cast<FwSizeType>(ComCfg::TmFrameFixedSize) <=
                   static_cast<FwSizeType>(Rfm9X::ManagerCfg::MAX_PAYLOAD_LENGTH),
               "ComCfg.TmFrameFixedSize must fit the RFM9X LoRa payload (Rfm9X.ManagerCfg.MAX_PAYLOAD_LENGTH)");
 
+// The TM data field must also stay large enough for ComAggregator to aggregate
+// without packet spanning (ComCcsdsConfig sets enablePacketSpanning = false).
+// MIN_NON_SPANNING_AGGREGATION_SIZE is derived from FW_COM_BUFFER_MAX_SIZE and
+// FW_FILE_BUFFER_MAX_SIZE, so raising either one eventually violates this. The
+// current margin is only 3 bytes (216 >= 213), and without this assert the
+// failure surfaces as a runtime assert inside ComAggregator::configure() on the
+// board rather than at build time. See config/docs/buffer-sizing.md.
+static_assert(static_cast<FwSizeType>(Svc::Ccsds::TmDataFieldSize) >=
+                  Svc::ComAggregator::MIN_NON_SPANNING_AGGREGATION_SIZE,
+              "Svc.Ccsds.TmDataFieldSize is too small for non-spanning aggregation; lower "
+              "FW_COM_BUFFER_MAX_SIZE/FW_FILE_BUFFER_MAX_SIZE or raise ComCfg.TmFrameFixedSize");
+
 /**
  * \brief configure/setup components in project-specific way
  *
