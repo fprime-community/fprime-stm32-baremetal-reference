@@ -88,9 +88,25 @@ jobs:
           fprime-util generate stm32h7 2>&1 | output-cleaner
         shell: bash
       - name: "Cross-Compile Binary"
+        id: build
         run: |
           fprime-util build stm32h7 -j"$(nproc)" 2>&1 | output-cleaner
         shell: bash
+      # F´ component checklist 5.2: the F´ components this topology instantiates were built
+      # into a deployment. Recorded for the exact F´ commit a dispatcher asked for; the
+      # nasa/fprime external-CI orchestrator relays the record to that commit's checklists.
+      - name: "Checklist evidence (deployment)"
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: nasa/fprime-actions/checklist-evidence@devel
+        with:
+          kind: deployment
+          status: ${{ steps.build.outcome }}
+          project: ${{ env.FPRIME_LOCATION }}
+          root: "."
+          name: ${{ env.DEPLOYMENT }}
+          platform: stm32h7
+          topology: ${{ env.DEPLOYMENT }}.${{ env.DEPLOYMENT }}
+          commit: ${{ inputs.fprime_ref }}
       - name: "Host-Native Unit Tests (GTest)"
         run: |
           fprime-util generate --ut 2>&1 | output-cleaner
@@ -192,6 +208,7 @@ jobs:
             -c "program ./build-artifacts/stm32h7/${DEPLOYMENT}/bin/${DEPLOYMENT} verify reset exit"
         shell: bash
       - name: "Run Integration Tests"
+        id: integration
         env:
           INTEGRATION_TESTS: ${{ inputs.integration_tests }}
         run: |
@@ -221,6 +238,17 @@ jobs:
             --logs ./ci-logs --junit-xml-file hil-results.xml --gen-junitxml \
             "${test_targets[@]}"
         shell: bash
+      # F´ component checklist 5.3: the deployment built above ran on hardware. A flash
+      # failure skips the tests, which is recorded as a failed run.
+      - name: "Checklist evidence (hardware)"
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: nasa/fprime-actions/checklist-evidence@devel
+        with:
+          kind: hardware
+          status: ${{ steps.integration.outcome }}
+          name: ${{ env.DEPLOYMENT }}
+          platform: stm32h7
+          commit: ${{ inputs.fprime_ref }}
       - name: "Return GPIO fault-injection rig to baseline"
         if: always()
         run: eval "$RIG_BASELINE_CMD"
