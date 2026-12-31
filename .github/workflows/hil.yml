@@ -38,7 +38,7 @@ on:
       integration_tests:
         description: "Space-separated test paths under int/; use int/ to run all integration tests"
         type: string
-        default: "int/smoke_integration_tests.py int/imu_manager_integration_tests.py int/bmp_manager_integration_tests.py"
+        default: "int/smoke_integration_tests.py int/imu_manager_integration_tests.py int/bmp_manager_integration_tests.py int/rtc_integration_tests.py"
 
 # Cancel in-progress runs if a newer run is started on a given PR; dispatched/nightly/push
 # runs are never auto-cancelled by a newer one (each is its own distinct revision under test).
@@ -211,6 +211,11 @@ jobs:
         id: integration
         env:
           INTEGRATION_TESTS: ${{ inputs.integration_tests }}
+          FPRIME_RTC_INSTANCE: ReferenceDeployment.rtcDriver
+          FPRIME_CMD_DISP: CdhCore.cmdDisp
+          FPRIME_RTC_TIME_BASE: TB_WORKSTATION_TIME
+          FPRIME_RTC_MAX_DRIFT_SEC: "0.75"
+          FPRIME_RTC_MANUAL_RESET: "0"
         run: |
           . venv/bin/activate
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
@@ -262,5 +267,7 @@ jobs:
         if: always()
         with:
           name: stm32-hil-logs
-          path: ci-logs
+          path: |
+            ci-logs
+            hil-results.xml
           retention-days: 5
