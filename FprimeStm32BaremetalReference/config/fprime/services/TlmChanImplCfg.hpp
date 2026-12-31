@@ -30,7 +30,7 @@ enum {
     // Must be >= number of telemetry channels in the system (97 today).
     TLMCHAN_HASH_BUCKETS = 128,
 
-    TLMCHAN_MAX_ENTRIES_PER_RUN = 128,
+    TLMCHAN_MAX_ENTRIES_PER_RUN = 160,
 };
 
 }
