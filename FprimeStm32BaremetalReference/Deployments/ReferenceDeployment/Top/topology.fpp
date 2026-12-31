@@ -57,6 +57,7 @@ module ReferenceDeployment {
       ComCcsds.tcDeframer
       MpuImu.imuManager
       led
+      rtcDriver
     }
     time connections instance rtcDriver
 
