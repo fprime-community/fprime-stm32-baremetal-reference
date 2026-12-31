@@ -33,6 +33,8 @@ if (FPRIME_PLATFORM STREQUAL "stm32h7")
         stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_pwr_ex.c
         stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal.c
         stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_exti.c
+        stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_rtc.c
+        stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_rtc_ex.c
         stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi.c
         stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi_ex.c
         stm32h753_hal/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim.c
@@ -42,6 +44,7 @@ if (FPRIME_PLATFORM STREQUAL "stm32h7")
         stm32h753_hal/Core/Src/gpio.c
         stm32h753_hal/Core/Src/dma.c
         stm32h753_hal/Core/Src/i2c.c
+        stm32h753_hal/Core/Src/rtc.c
         stm32h753_hal/Core/Src/spi.c
         stm32h753_hal/Core/Src/tim.c
         stm32h753_hal/Core/Src/usart.c
@@ -65,7 +68,7 @@ if (FPRIME_PLATFORM STREQUAL "stm32h7")
         "${CMAKE_CURRENT_LIST_DIR}/stm32h753_hal/Drivers/CMSIS/Include"
     )
 
-    target_compile_definitions(FprimeStm32 PUBLIC USE_PWR_LDO_SUPPLY USE_HAL_DRIVER STM32H753xx $<$<CONFIG:Debug>:DEBUG>)
+    target_compile_definitions(FprimeStm32 PUBLIC USE_PWR_LDO_SUPPLY USE_HAL_DRIVER STM32H753xx)
 
     target_compile_options(FprimeStm32 PRIVATE -ffunction-sections -fdata-sections)
 
