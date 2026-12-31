@@ -21,14 +21,14 @@ namespace {
 enum {
     // Twice the number of components that currently produce telemetry (19),
     // per the framework's own sizing guidance in the default config header.
-    TLMCHAN_NUM_TLM_HASH_SLOTS = 41,
+    TLMCHAN_NUM_TLM_HASH_SLOTS = 59,
 
     // Only used for 8-bit FwChanIdType; has no effect for this deployment's
     // (wider) channel ID type, kept at the framework default for parity.
     TLMCHAN_HASH_MOD_VALUE = 99,
 
     // Must be >= number of telemetry channels in the system (97 today).
-    TLMCHAN_HASH_BUCKETS = 128,
+    TLMCHAN_HASH_BUCKETS = 160,
 
     TLMCHAN_MAX_ENTRIES_PER_RUN = 160,
 };
