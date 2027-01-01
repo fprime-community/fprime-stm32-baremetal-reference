@@ -80,7 +80,7 @@ jobs:
       - name: Run Drv/STM32I2CDriver Host Tests
         run: |
           # Navigate to the STM32I2CDriver component directory and run host tests
-          cd $GITHUB_WORKSPACE/lib/fprime-stm32/fprime-stm32/Drv/STM32I2CDriver && fprime-util check --coverage
+          cd $GITHUB_WORKSPACE/lib/fprime-stm32/fprime-stm32/Drv/STM32I2cDriver && fprime-util check --coverage
       
       - name: Run Drv/STM32SPIDriver Host Tests
         run: |
