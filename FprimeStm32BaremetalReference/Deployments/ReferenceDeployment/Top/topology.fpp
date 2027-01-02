@@ -27,7 +27,7 @@ module ReferenceDeployment {
   # ----------------------------------------------------------------------
   # Instances used in the topology
   # ----------------------------------------------------------------------
-    instance osTime
+    instance rtcDriver
     instance rateGroup_1Hz
     instance rateGroup_0_5Hz
     instance rateGroup_0_25Hz
@@ -57,8 +57,9 @@ module ReferenceDeployment {
       ComCcsds.tcDeframer
       MpuImu.imuManager
       led
+      rtcDriver
     }
-    time connections instance osTime
+    time connections instance rtcDriver
 
   # ----------------------------------------------------------------------
   # Telemetry packets (only used when TlmPacketizer is used)

@@ -87,7 +87,6 @@
      PA9   ------> USB_OTG_FS_VBUS
      PH13   ------> FMC_D21
      PI9   ------> FMC_D30
-     PC13   ------> RTC_TAMP1
      PE6   ------> SAI1_SD_A
      PJ13   ------> LTDC_B1
      PD1   ------> FMC_D3_DA3

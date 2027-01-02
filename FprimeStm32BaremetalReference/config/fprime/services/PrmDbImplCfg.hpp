@@ -18,7 +18,7 @@
 namespace {
 
 enum {
-    PRMDB_NUM_DB_ENTRIES = 8,     // !< Number of entries in the parameter database (0 in use today; headroom kept)
+    PRMDB_NUM_DB_ENTRIES = 25,     // !< Number of entries in the parameter database (framework default; raised from 8 for rtcDriver)
     PRMDB_ENTRY_DELIMITER = 0xA5  // !< Byte value that should precede each parameter in file; sanity check against
                                   // file integrity. Should match ground system.
 };

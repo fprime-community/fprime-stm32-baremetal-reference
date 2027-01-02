@@ -38,7 +38,7 @@ on:
       integration_tests:
         description: "Space-separated test paths under int/; use int/ to run all integration tests"
         type: string
-        default: "int/smoke_integration_tests.py int/imu_manager_integration_tests.py int/bmp_manager_integration_tests.py"
+        default: "int/smoke_integration_tests.py int/imu_manager_integration_tests.py int/bmp_manager_integration_tests.py int/rtc_integration_tests.py"
 
 # Cancel in-progress runs if a newer run is started on a given PR; dispatched/nightly/push
 # runs are never auto-cancelled by a newer one (each is its own distinct revision under test).
@@ -202,6 +202,7 @@ jobs:
       # OpenOCD and the ST-Link udev rules are expected to be pre-provisioned on
       # this runner (hardware-specific setup, not reinstalled every run).
       - name: "Flash board via OpenOCD/ST-Link"
+        id: flash
         run: |
           . venv/bin/activate
           openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
@@ -209,8 +210,14 @@ jobs:
         shell: bash
       - name: "Run Integration Tests"
         id: integration
+        timeout-minutes: 30
         env:
           INTEGRATION_TESTS: ${{ inputs.integration_tests }}
+          FPRIME_RTC_INSTANCE: ReferenceDeployment.rtcDriver
+          FPRIME_CMD_DISP: CdhCore.cmdDisp
+          FPRIME_RTC_TIME_BASE: TB_WORKSTATION_TIME
+          FPRIME_RTC_MAX_DRIFT_SEC: "0.75"
+          FPRIME_RTC_MANUAL_RESET: "0"
         run: |
           . venv/bin/activate
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
@@ -232,12 +239,93 @@ jobs:
           fprime-gds --no-app --communication-selection uart \
             --uart-device /dev/ttyACM0 --uart-baud 115200 \
             -d ./build-artifacts/stm32h7/${DEPLOYMENT} --logs ./ci-logs &
+          GDS_PID=$!
+          trap 'kill "$GDS_PID" 2>/dev/null || true; wait "$GDS_PID" 2>/dev/null || true' EXIT
           sleep 10
           pytest -o python_files="*_integration_tests.py" \
             --dictionary ./build-artifacts/stm32h7/${DEPLOYMENT}/dict/${DEPLOYMENT}TopologyDictionary.json \
             --logs ./ci-logs --junit-xml-file hil-results.xml --gen-junitxml \
             "${test_targets[@]}"
         shell: bash
+      - name: "Dump STM32 assert/fault state on failure"
+        if: failure() && steps.flash.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: bash
+        env:
+          ELF_PATH: ./build-artifacts/stm32h7/${{ env.DEPLOYMENT }}/bin/${{ env.DEPLOYMENT }}
+          OUT_DIR: hil-crash-dump
+        run: |
+          mkdir -p "$OUT_DIR"
+          LOG="$OUT_DIR/crash-dump.log"
+          OPENOCD_ARGS=(-f interface/stlink.cfg -f target/stm32h7x.cfg)
+          GDB_BIN=""
+          if command -v arm-none-eabi-gdb >/dev/null 2>&1; then
+            GDB_BIN="arm-none-eabi-gdb"
+          elif command -v gdb-multiarch >/dev/null 2>&1; then
+            GDB_BIN="gdb-multiarch"
+          fi
+          {
+            echo "=== Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+            echo "=== ELF_PATH: ${ELF_PATH} (exists=$(test -f "${ELF_PATH}" && echo yes || echo no)) ==="
+            echo "=== GDB_BIN: ${GDB_BIN:-none} ==="
+            if [ -n "$GDB_BIN" ] && [ -f "$ELF_PATH" ]; then
+              echo "=== Mode: OpenOCD + ${GDB_BIN} ==="
+              openocd "${OPENOCD_ARGS[@]}" \
+                -c "gdb_port 3333" -c "tcl_port disabled" -c "telnet_port disabled" \
+                -c "init" -c "halt" \
+                > "$OUT_DIR/openocd.log" 2>&1 &
+              OCD_PID=$!
+              trap 'kill "$OCD_PID" 2>/dev/null || true; wait "$OCD_PID" 2>/dev/null || true' EXIT
+              for _ in $(seq 1 20); do
+                if grep -q "Listening on port 3333 for gdb connections" "$OUT_DIR/openocd.log" 2>/dev/null; then
+                  break
+                fi
+                if ! kill -0 "$OCD_PID" 2>/dev/null; then
+                  break
+                fi
+                sleep 0.5
+              done
+              if ! kill -0 "$OCD_PID" 2>/dev/null; then
+                echo "=== OpenOCD exited early ==="
+                cat "$OUT_DIR/openocd.log"
+              elif ! grep -q "Listening on port 3333 for gdb connections" "$OUT_DIR/openocd.log" 2>/dev/null; then
+                echo "=== OpenOCD did not open GDB port 3333 in time ==="
+                cat "$OUT_DIR/openocd.log"
+              else
+                timeout 30 "$GDB_BIN" -batch "$ELF_PATH" \
+                  -ex "target remote localhost:3333" \
+                  -ex "info registers" \
+                  -ex "x/6wx 0xE000ED28" \
+                  -ex "bt full" \
+                  -ex 'x/32wx $sp' \
+                  || { echo "=== GDB failed; OpenOCD log ==="; cat "$OUT_DIR/openocd.log"; }
+              fi
+            else
+              echo "=== Mode: raw OpenOCD (no GDB or ELF on runner) ==="
+              openocd "${OPENOCD_ARGS[@]}" \
+                -c "gdb_port disabled" -c "tcl_port disabled" -c "telnet_port disabled" \
+                -c "init" -c "halt" \
+                -c "reg" \
+                -c "mdw 0xE000ED28 6" \
+                -c "shutdown" > "$OUT_DIR/openocd-regs.log" 2>&1 || true
+              cat "$OUT_DIR/openocd-regs.log"
+              SP=$(grep -E '(^|[[:space:]/])msp[[:space:]]*(\([^)]*\))?:' "$OUT_DIR/openocd-regs.log" \
+                | head -n1 | grep -Eo '0x[0-9a-fA-F]+' || true)
+              if [ -z "$SP" ] || [ "$SP" = "0x00000000" ]; then
+                SP=$(grep -E '(^|[[:space:]/])sp[[:space:]]*(\([^)]*\))?:' "$OUT_DIR/openocd-regs.log" \
+                  | head -n1 | grep -Eo '0x[0-9a-fA-F]+' || true)
+              fi
+              if [ -n "$SP" ] && [ "$SP" != "0x00000000" ]; then
+                echo "=== Stack words at SP=$SP ==="
+                openocd "${OPENOCD_ARGS[@]}" \
+                  -c "gdb_port disabled" -c "tcl_port disabled" -c "telnet_port disabled" \
+                  -c "init" -c "halt" \
+                  -c "mdw $SP 32" \
+                  -c "shutdown" || true
+              fi
+            fi
+          } 2>&1 | tee "$LOG"
       # F´ component checklist 5.3: the deployment built above ran on hardware. A flash
       # failure skips the tests, which is recorded as a failed run.
       - name: "Checklist evidence (hardware)"
@@ -262,5 +350,8 @@ jobs:
         if: always()
         with:
           name: stm32-hil-logs
-          path: ci-logs
+          path: |
+            ci-logs
+            hil-results.xml
+            hil-crash-dump
           retention-days: 5

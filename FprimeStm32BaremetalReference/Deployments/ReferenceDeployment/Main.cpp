@@ -14,6 +14,7 @@
 #include <main.h>
 #include <stm32h7_clock.h>
 #include <tim2_clock.h>
+#include <rtc.h>
 #include "stm32h7xx_hal.h"
 
 int main() {
@@ -26,11 +27,16 @@ int main() {
     // Initialize the system clocks, including the HSE->PLL1 480 MHz configuration.
     FprimeStm32_ClockInit();
     Stm32_Tim2ClockInit();
+    HAL_StatusTypeDef rtcStatus = FprimeStm32_RtcClockInit();
+    if (rtcStatus == HAL_OK) {
+        rtcStatus = MX_RTC_Init();
+    }
     
     Os::init();
     Os::Baremetal::TaskRunner& taskRunner = Os::Baremetal::TaskRunner::getSingleton();
 
     ReferenceDeployment::TopologyState inputs = {};
+    inputs.rtcInitialized = (rtcStatus == HAL_OK);
     ReferenceDeployment::setupTopology(inputs);
     Stm32::lockBootstrapAllocator();
 

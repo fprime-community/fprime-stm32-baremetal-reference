@@ -13,6 +13,7 @@ extern "C" {
 #endif
 
 void FprimeStm32_ClockInit(void);
+HAL_StatusTypeDef FprimeStm32_RtcClockInit(void);
 void Error_Handler(void);
 
 #ifdef __cplusplus
