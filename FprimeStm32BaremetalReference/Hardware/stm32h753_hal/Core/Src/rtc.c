@@ -57,6 +57,9 @@ void MX_RTC_Init(void)
   }
 
   /* USER CODE BEGIN Check_RTC_BKUP */
+  /* Warm-boot guard: keep the running calendar when the F Prime RTC driver's marker is present.
+     The value must equal Drv::Stm32RtcDriver::BACKUP_MAGIC and the register must be the one passed
+     to rtcDriver.open() in ReferenceDeploymentTopology.cpp; change them together. */
   if (HAL_RTCEx_BKUPRead(&hrtc, RTC_BKP_DR0) == 0xA5A55A5AU) {
     return;
   }

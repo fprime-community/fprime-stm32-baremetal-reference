@@ -253,7 +253,7 @@ jobs:
         timeout-minutes: 3
         shell: bash
         env:
-          ELF_PATH: ./build-artifacts/stm32h7/${DEPLOYMENT}/bin/${DEPLOYMENT}
+          ELF_PATH: ./build-artifacts/stm32h7/${{ env.DEPLOYMENT }}/bin/${{ env.DEPLOYMENT }}
           OUT_DIR: hil-crash-dump
         run: |
           mkdir -p "$OUT_DIR"
