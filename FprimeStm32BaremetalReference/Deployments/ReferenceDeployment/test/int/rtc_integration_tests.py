@@ -1,5 +1,5 @@
 """! @file rtc_integration_tests.py
-@brief Hardware-in-the-loop (HIL) integration tests for Drv::Stm32RtcDriver.
+@brief Hardware-in-the-loop (HIL) integration tests for Stm32::Stm32RtcDriver.
 @details Verifies real STM32 RTC hardware behavior over GDS:
   - Setting and reading UTC Unix time via SET_TIME
   - Live tick rate / drift accuracy and sub-second (RTC_SSR) progression
@@ -49,7 +49,7 @@ TICK_WINDOW_SEC = float(os.environ.get("FPRIME_RTC_TICK_WINDOW_SEC", "10.0"))
 MAX_DRIFT_SEC = float(os.environ.get("FPRIME_RTC_MAX_DRIFT_SEC", "1.5"))
 RUN_MANUAL_RESET_TESTS = os.environ.get("FPRIME_RTC_MANUAL_RESET", "0") == "1"
 
-# Driver / hardware constants matching Drv::Stm32RtcDriver
+# Driver / hardware constants matching Stm32::Stm32RtcDriver
 MIN_RTC_UNIX_SEC = 946_684_800       # 2000-01-01 00:00:00 UTC
 MAX_RTC_UNIX_SEC = 4_102_444_799     # 2099-12-31 23:59:59 UTC
 MAX_USECONDS = 999_999
@@ -213,7 +213,7 @@ def test_subsecond_ssr_progression(fprime_test_api):
 
 
 def test_half_second_rounding_boundary(fprime_test_api):
-    """useconds < 500000 keeps seconds; useconds >= 500000 rounds up by +1s; LastSyncSeconds stays raw."""
+    """LastSyncSeconds and the event timestamp reflect the rounded hardware time."""
     _set_epoch_offset(fprime_test_api, 0)
     base_sec = DEFAULT_TEST_UNIX_SEC
 
@@ -224,8 +224,8 @@ def test_half_second_rounding_boundary(fprime_test_api):
 
     evt_up = _set_time_and_verify_event(fprime_test_api, base_sec, 500_000)
     assert evt_up.get_time().seconds == base_sec + 1
-    tlm_up = fprime_test_api.await_telemetry(f"{RTC}.LastSyncSeconds", value=base_sec, start=0, timeout=5)
-    assert tlm_up.get_val() == base_sec
+    tlm_up = fprime_test_api.await_telemetry(f"{RTC}.LastSyncSeconds", value=base_sec + 1, start=0, timeout=5)
+    assert tlm_up.get_val() == base_sec + 1
 
 
 def test_boundary_min_and_max_dates(fprime_test_api):

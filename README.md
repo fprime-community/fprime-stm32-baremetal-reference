@@ -67,16 +67,42 @@ fprime-util build --all -j"$(nproc)"
 
 The deployment runs without threads or an operating system. Its main loop:
 
-1. Initializes the hardware platform and TIM2-backed time source.
+1. Initializes the hardware platform, the TIM2 scheduling tick, and the RTC.
 2. Configures the generated topology.
 3. Triggers the configured rate-group schedule.
 4. Calls `Os::Baremetal::TaskRunner::runAll()` to execute one cooperative
    dispatch step for every registered active component.
 
-The cyclic executive contains no blocking waits or delays. Commands, telemetry,
-events, and file services are handled by the active components and their fixed
-queues. `Svc::OsTime` supplies the deployment time source; the topology does
-not depend on a host or newlib real-time clock.
+Commands, telemetry, events, and file services are handled by components and
+their fixed queues. `Stm32::Stm32RtcDriver` supplies the deployment time;
+`RadioReference` continues to use `Svc::OsTime`. `SET_TIME` executes
+synchronously and may block the cooperative executive for up to four
+one-second HAL waits on an RTC fault, assuming the HAL tick is running. It
+must not be called with interrupts masked.
+
+The RTC uses the 32.768 kHz LSE oscillator with prescalers 127 and 255.
+Changing an existing RTC clock selection resets the backup domain, including
+the calendar and synchronization marker. The current H753 evaluation board
+has no installed coin cell, so time is not retained across loss of board power;
+LSE alone does not provide backup power. After a cold boot, set the time before
+relying on synchronized timestamps. On RTC clock or calendar initialization
+failure, startup continues without opening the driver: time reads return
+`TB_NONE` and zero. There is no automatic startup alarm; a subsequent
+`SET_TIME` is rejected with a `RtcNotInitialized` warning event.
+
+Do not run a command sequence across a `SET_TIME` or
+`EPOCHOFFSETUNIXSEC_PRM_SET` operation: either can change or step the time
+used by sequence timers. This is an operational restriction, not a runtime
+interlock. An epoch offset greater than the RTC's current UTC value clamps
+reported seconds to zero, which can prevent relative waits from expiring.
+Synchronize the clock and ensure the offset does not exceed RTC UTC before
+starting sequences.
+
+CubeMX regeneration can overwrite the project-specific changes outside
+`USER CODE` blocks in `Hardware/stm32h753_hal/Core/Src/rtc.c` and
+`Core/Inc/rtc.h`. Preserve the status-returning initialization, its
+pre-HAL peripheral clock configuration, and the nonfatal failure paths when
+regenerating. `fprime-stm32 sync` alone does not restore those changes.
 
 The deployment also initializes the bare-metal MicroFs service with a bounded
 configuration. The current MicroFs implementation recognizes `/bin<N>/file<M>`
@@ -251,14 +277,27 @@ this project and in the `lib/fprime-stm32`, `lib/fprime-baremetal`, and
 
 ## Testing
 
-Two independent layers of automated testing back this deployment:
+Validation includes:
+
+- The board RTC initialization can also be tested with host HAL stubs:
+
+  ```shell
+  test_bin="$(mktemp)"
+  cc -std=c11 -Wall -Wextra -Werror -D__RTC_H__ \
+    -include FprimeStm32BaremetalReference/Hardware/test/rtc_init/hal_stub.h \
+    -I FprimeStm32BaremetalReference/Hardware/stm32h753_hal/Core/Inc \
+    FprimeStm32BaremetalReference/Hardware/stm32h753_hal/Core/Src/rtc.c \
+    FprimeStm32BaremetalReference/Hardware/test/rtc_init/test_rtc_init.c \
+    -o "$test_bin" && "$test_bin"
+  rm "$test_bin"
+  ```
 
 - **Host unit tests** (`fprime-util check`, run from a component's own
   directory): every STM32 driver under `lib/fprime-stm32/fprime-stm32/Drv/`
   splits into a hardware-independent implementation and a thin HAL boundary
-  that's swapped for a stub on the host, so all five drivers —
+  that's swapped for a stub on the host, so all six drivers —
   `Stm32GpioDriver`, `Stm32I2cDriver`, `Stm32SpiDriver`, `Stm32UartDriver`,
-  and `STM32Timer` — get real GTest coverage without an ARM toolchain. See
+  `STM32Timer`, and `Stm32RtcDriver` — get GTest coverage without an ARM toolchain. See
   ["Host unit testing"](lib/fprime-stm32/README.md#host-unit-testing-fprime-util-check)
   in `lib/fprime-stm32/README.md` for the pattern.
 
@@ -271,18 +310,18 @@ Two independent layers of automated testing back this deployment:
   cd lib/fprime-stm32/fprime-stm32/Drv/STM32I2cDriver && fprime-util check --coverage
   ```
 
-  `.github/workflows/hil.yml` runs exactly this over six modules:
-  `FprimeStm32BaremetalReference/Components/Led` and all five drivers.
+  `.github/workflows/ci.yml` runs this over seven modules:
+  `FprimeStm32BaremetalReference/Components/Led` and all six drivers.
 - **Hardware-in-the-loop integration tests** (`pytest` + the F´ GDS
-  Integration Test API, against the real board): `led_integration_tests.py`
-  and `uart_integration_tests.py` drive commands over the live ground link
-  and assert on the resulting events/telemetry.
+  Integration Test API, against the real board): tests including
+  `rtc_integration_tests.py` drive commands over the live ground link and
+  assert on the resulting events/telemetry.
 
 For a manually dispatched HIL workflow, the `integration_tests` input selects
 space-separated paths from the downloaded `int/` directory, for example
 `int/smoke_integration_tests.py int/imu_manager_integration_tests.py`.
 Use `int/` to run the full suite. If omitted, the dispatch runs the smoke,
-IMU manager, and BMP manager tests; push, pull request, and scheduled runs
+IMU manager, BMP manager, and RTC tests; push, pull request, and scheduled runs
 continue to run the full suite. Callers such as `nasa/fprime` can pass this
 input in their workflow dispatch.
 

@@ -27,7 +27,7 @@
 RTC_HandleTypeDef hrtc;
 
 /* RTC init function */
-void MX_RTC_Init(void)
+HAL_StatusTypeDef MX_RTC_Init(void)
 {
 
   /* USER CODE BEGIN RTC_Init 0 */
@@ -36,6 +36,8 @@ void MX_RTC_Init(void)
 
   RTC_TimeTypeDef sTime = {0};
   RTC_DateTypeDef sDate = {0};
+  RCC_PeriphCLKInitTypeDef PeriphClkInitStruct = {0};
+  HAL_StatusTypeDef status;
 
   /* USER CODE BEGIN RTC_Init 1 */
 
@@ -45,23 +47,32 @@ void MX_RTC_Init(void)
   */
   hrtc.Instance = RTC;
   hrtc.Init.HourFormat = RTC_HOURFORMAT_24;
-  hrtc.Init.AsynchPrediv = 124;
-  hrtc.Init.SynchPrediv = 3999;
+  hrtc.Init.AsynchPrediv = 127;
+  hrtc.Init.SynchPrediv = 255;
   hrtc.Init.OutPut = RTC_OUTPUT_DISABLE;
   hrtc.Init.OutPutPolarity = RTC_OUTPUT_POLARITY_HIGH;
   hrtc.Init.OutPutType = RTC_OUTPUT_TYPE_OPENDRAIN;
   hrtc.Init.OutPutRemap = RTC_OUTPUT_REMAP_NONE;
-  if (HAL_RTC_Init(&hrtc) != HAL_OK)
+  PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_RTC;
+  PeriphClkInitStruct.RTCClockSelection = RCC_RTCCLKSOURCE_LSE;
+  status = HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct);
+  if (status != HAL_OK)
   {
-    Error_Handler();
+    return status;
+  }
+  status = HAL_RTC_Init(&hrtc);
+  if (status != HAL_OK)
+  {
+    return status;
   }
 
   /* USER CODE BEGIN Check_RTC_BKUP */
   /* Warm-boot guard: keep the running calendar when the F Prime RTC driver's marker is present.
-     The value must equal Drv::Stm32RtcDriver::BACKUP_MAGIC and the register must be the one passed
+     The value must equal Stm32::Stm32RtcDriver::BACKUP_MAGIC and the register must be the one passed
      to rtcDriver.open() in ReferenceDeploymentTopology.cpp; change them together. */
   if (HAL_RTCEx_BKUPRead(&hrtc, RTC_BKP_DR0) == 0xA5A55A5AU) {
-    return;
+    /* Warm boots skip all generated initialization below this guard. */
+    return HAL_OK;
   }
   /* USER CODE END Check_RTC_BKUP */
 
@@ -72,43 +83,35 @@ void MX_RTC_Init(void)
   sTime.Seconds = 0x0;
   sTime.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
   sTime.StoreOperation = RTC_STOREOPERATION_RESET;
-  if (HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BCD) != HAL_OK)
+  status = HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BCD);
+  if (status != HAL_OK)
   {
-    Error_Handler();
+    return status;
   }
   sDate.WeekDay = RTC_WEEKDAY_MONDAY;
   sDate.Month = RTC_MONTH_JANUARY;
   sDate.Date = 0x1;
   sDate.Year = 0x0;
 
-  if (HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BCD) != HAL_OK)
+  status = HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BCD);
+  if (status != HAL_OK)
   {
-    Error_Handler();
+    return status;
   }
   /* USER CODE BEGIN RTC_Init 2 */
-
+  /* Warm boots skip this block; put common initialization above the guard. */
   /* USER CODE END RTC_Init 2 */
-
+  return HAL_OK;
 }
 
 void HAL_RTC_MspInit(RTC_HandleTypeDef* rtcHandle)
 {
 
-  RCC_PeriphCLKInitTypeDef PeriphClkInitStruct = {0};
   if(rtcHandle->Instance==RTC)
   {
   /* USER CODE BEGIN RTC_MspInit 0 */
 
   /* USER CODE END RTC_MspInit 0 */
-
-  /** Initializes the peripherals clock
-  */
-    PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_RTC;
-    PeriphClkInitStruct.RTCClockSelection = RCC_RTCCLKSOURCE_HSE_DIV50;
-    if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK)
-    {
-      Error_Handler();
-    }
 
     /* RTC clock enable */
     __HAL_RCC_RTC_ENABLE();

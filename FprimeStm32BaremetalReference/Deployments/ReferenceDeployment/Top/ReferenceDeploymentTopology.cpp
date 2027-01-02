@@ -143,7 +143,8 @@ void setupTopology(const TopologyState& state) {
     // Open RTC after parameters are loaded so boot events/telemetry use the loaded EpochOffsetUnixSec
     // (the FPP default after a power cycle: MicroFs is RAM-backed, so a saved value does not persist).
     // Backup register 0 (RTC_BKP_DR0) matches the VBAT guard in MX_RTC_Init().
-    if (rtcDriver.open(TimeBase::TB_WORKSTATION_TIME, 0U) == Fw::Success::FAILURE) {
+    // On hardware failure, leave the driver unopened so SET_TIME reports RtcNotInitialized.
+    if (state.rtcInitialized && rtcDriver.open(TimeBase::TB_WORKSTATION_TIME, 0U) == Fw::Success::FAILURE) {
         Fw::Logger::log("[ERROR] Failed to open RTC driver\n");
     }
     // Autocoded task kick-off (active components). Function provided by autocoder.

@@ -56,6 +56,27 @@ void FprimeStm32_ClockInit(void)
 }
 }
 
+HAL_StatusTypeDef FprimeStm32_RtcClockInit(void)
+{
+  RCC_OscInitTypeDef oscillator = {0};
+  HAL_PWR_EnableBkUpAccess();
+  uint32_t start = HAL_GetTick();
+  while ((PWR->CR1 & PWR_CR1_DBP) == 0U)
+  {
+    if ((HAL_GetTick() - start) > RCC_DBP_TIMEOUT_VALUE)
+    {
+      return HAL_TIMEOUT;
+    }
+  }
+  if ((RCC->BDCR & RCC_BDCR_LSEON) == 0U)
+  {
+    __HAL_RCC_LSEDRIVE_CONFIG(RCC_LSEDRIVE_LOW);
+  }
+  oscillator.OscillatorType = RCC_OSCILLATORTYPE_LSE;
+  oscillator.LSEState = RCC_LSE_ON;
+  return HAL_RCC_OscConfig(&oscillator);
+}
+
 void Error_Handler(void)
 {
   __disable_irq();

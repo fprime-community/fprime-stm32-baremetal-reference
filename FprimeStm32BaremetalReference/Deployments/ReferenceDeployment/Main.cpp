@@ -27,12 +27,16 @@ int main() {
     // Initialize the system clocks, including the HSE->PLL1 480 MHz configuration.
     FprimeStm32_ClockInit();
     Stm32_Tim2ClockInit();
-    MX_RTC_Init();
+    HAL_StatusTypeDef rtcStatus = FprimeStm32_RtcClockInit();
+    if (rtcStatus == HAL_OK) {
+        rtcStatus = MX_RTC_Init();
+    }
     
     Os::init();
     Os::Baremetal::TaskRunner& taskRunner = Os::Baremetal::TaskRunner::getSingleton();
 
     ReferenceDeployment::TopologyState inputs = {};
+    inputs.rtcInitialized = (rtcStatus == HAL_OK);
     ReferenceDeployment::setupTopology(inputs);
     Stm32::lockBootstrapAllocator();
 

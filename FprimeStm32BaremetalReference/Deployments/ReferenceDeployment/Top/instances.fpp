@@ -69,7 +69,7 @@ module ReferenceDeployment {
   # Passive component instances
   # ----------------------------------------------------------------------
 
-  instance rtcDriver: Drv.Stm32RtcDriver base id 0x10022000
+  instance rtcDriver: Stm32.Stm32RtcDriver base id 0x10022000
 
   instance rateGroupDriver: Svc.RateGroupDriver base id 0x10011000
 
